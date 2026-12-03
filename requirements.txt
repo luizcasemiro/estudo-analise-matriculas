@@ -3,3 +3,5 @@ numpy
 pillow
 requests
 jsonschema
+pikepdf
+psutil

@@ -76,6 +76,18 @@ PDFs do ONR/registradores costumam ter o scan em cinza (`DeviceGray`) e as
 tarjas/marcas d'agua em XObjects RGB com alpha. O `strip_color_layers.py`
 remove so esses XObjects, sem tocar no texto — o que tambem melhora o OCR.
 
+## Medições
+
+Cada exportação grava `medicoes/`:
+
+- `benchmark.md` — tabela por etapa (tempo, CPU self/filhos, CPU %, RAM pico)
+- `benchmark.json` — dados completos + ambiente (CPUs, RAM, OpenCL/CUDA)
+- `samples.csv` — amostras de RAM/CPU a cada 50 ms
+
+Execução é **100% CPU**: OpenCV sem CUDA e com OpenCL desligado
+(`cv2.ocl.setUseOpenCL(False)`), sem torch/onnxruntime; o LLM roda no
+OpenRouter (servidor remoto).
+
 ## Custo
 
 No teste com 3 páginas: ~12k tokens e **US$ 0,003 por página**
