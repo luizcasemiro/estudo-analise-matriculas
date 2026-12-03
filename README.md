@@ -1,0 +1,104 @@
+# Pipeline OCR + Visão LLM → JSON
+
+Extrai informação estruturada de PDFs digitalizados (matrículas, contratos,
+documentos escaneados) combinando **pré-processamento com OpenCV**, **OCR
+Tesseract** e **visão de um LLM** via OpenRouter.
+
+## Arquitetura
+
+```
+PDF
+ └─[1] preprocess_scan.py (OpenCV)
+      deskew · corte de bordas · flatten de fundo · CLAHE · unsharp
+      → paginas/page-N-clean.png
+ └─[2] Tesseract (por)
+      → ocr/page-N.txt            (texto de apoio, com erros)
+ └─[3] Visão LLM (OpenRouter)
+      imagem + texto OCR + JSON Schema
+      → fragmentos/pag-N.json     (JSON por página)
+ └─[4] mescla + validação
+      → <documento>.json
+```
+
+Por que os dois juntos: o OCR acerta a maior parte do texto corrido e dá
+"âncora" para números; o modelo de visão corrige o que o OCR erra e lê o que
+o OCR perde (carimbos, manuscritos, tabelas).
+
+## Uso
+
+```bash
+cd /home/luiz/ocr
+.venv/bin/python pipeline.py Matricula-2.476.pdf -o saida
+```
+
+Saída:
+
+- `saida/<nome>.json` — JSON final validado contra o schema
+- `saida/paginas/` — páginas limpas (cache)
+- `saida/ocr/` — texto do Tesseract por página
+- `saida/fragmentos/` — JSON bruto de cada página (cache)
+
+Opções úteis:
+
+| Opção | Efeito |
+|---|---|
+| `--model` | modelo OpenRouter (padrão `google/gemma-4-26b-a4b-it`) |
+| `--schema` | outro JSON Schema (padrão `schema_matricula.json`) |
+| `--no-ocr` | só visão |
+| `--no-vision` | só OCR (gera `.ocr.txt`) |
+| `--no-reasoning` | desliga o raciocínio do modelo (mais rápido/barato) |
+| `--image-width` | largura da imagem enviada (padrão 1500 px) |
+| `--rotate` | `auto` (detecta 90/180/270 via OSD) ou força `0/90/180/270` |
+| `--timeout` | timeout por chamada em segundos (padrão 120) |
+| `--force` | ignora o cache e refaz tudo |
+| `--strict` | falha se o JSON não validar |
+
+## Exportar uma pasta completa
+
+```bash
+.venv/bin/python exportar.py pdf/9918.pdf -o resultado/9918
+```
+
+Gera:
+
+```
+resultado/9918/
+  9918.pdf              original
+  9918-limpo.pdf        sem camadas coloridas (pikepdf)
+  paginas/              renders 300 dpi
+  texto/                OCR por pagina + consolidado
+  json/9918.json        dados estruturados
+  json/fragmentos/      JSON bruto por pagina
+  analise/analise.md    analise redigida pelo modelo
+```
+
+PDFs do ONR/registradores costumam ter o scan em cinza (`DeviceGray`) e as
+tarjas/marcas d'agua em XObjects RGB com alpha. O `strip_color_layers.py`
+remove so esses XObjects, sem tocar no texto — o que tambem melhora o OCR.
+
+## Custo
+
+No teste com 3 páginas: ~12k tokens e **US$ 0,003 por página**
+(~US$ 0,01 o documento) no modelo pago. A variante `:free` existe, mas o
+pool gratuito costuma retornar 429 — o pipeline reenvia com backoff.
+
+## Schema
+
+`schema_matricula.json` cobre matrícula de imóvel: registro, imóvel
+(área, INCRA/NIRF/CAR/CCIR, confrontações), proprietários, atos
+(averbações/registros) e ônus. Para outro tipo de documento, crie outro
+schema e rode com `--schema`.
+
+## Dependências
+
+- Python: `requirements.txt` (OpenCV, Pillow, requests, jsonschema)
+- `pdftoppm` (poppler-utils)
+- Tesseract + `por.traineddata`: o pipeline procura em `.tools/tesseract/`
+  (portátil, sem precisar de root), depois em `TESSERACT_BIN` e no `PATH`.
+
+## Limitações
+
+- Páginas viradas são detectadas pelo OSD do Tesseract (0/90/180/270); se o
+  OSD falhar ou tiver confiança baixa, force com `--rotate 90`.
+- A resolução real das imagens do PDF limita o OCR (aqui ~200–244 dpi).
+- O JSON final herda eventuais erros de leitura; `_meta` registra modelo e custo.

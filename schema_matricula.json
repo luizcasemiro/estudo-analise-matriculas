@@ -1,0 +1,344 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Matricula de Imovel",
+  "type": "object",
+  "properties": {
+    "registro": {
+      "type": "object",
+      "properties": {
+        "comarca": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oficio": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "matricula": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "livro": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cnm": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data_abertura": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "AAAA-MM-DD"
+        }
+      }
+    },
+    "imovel": {
+      "type": "object",
+      "properties": {
+        "tipo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "rural",
+            "urbano",
+            "nao_identificado",
+            null
+          ]
+        },
+        "denominacao": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "municipio": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "area_ha": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "area_texto": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gleba": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "incra": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nirf": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "car": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ccir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "matricula_anterior": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confrontacoes": {
+          "type": "object",
+          "properties": {
+            "norte": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "leste": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sul": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "oeste": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "descricao": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "proprietarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string"
+          },
+          "cpf": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rg": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profissao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado_civil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conjuge": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endereco": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "percentual": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pagina": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "nome"
+        ]
+      }
+    },
+    "atos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "protocolo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_texto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descricao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transmitentes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "adquirentes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "valor_brl": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pagina": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tipo"
+        ]
+      }
+    },
+    "onus_e_gravames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pagina": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "observacoes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "registro",
+    "imovel",
+    "proprietarios",
+    "atos"
+  ]
+}

@@ -1,0 +1,23 @@
+# Credenciais
+.env
+.env.*
+!.env.example
+
+# Ambiente e saidas
+.venv/
+preprocessado/
+__pycache__/
+*.pyc
+
+# Ferramentas locais e saidas
+.tools/
+saida/
+
+# Saidas de exportacao
+resultado/
+
+# Dados de entrada (documentos pessoais)
+pdf/
+
+# PDFs de entrada (documentos pessoais)
+*.pdf
