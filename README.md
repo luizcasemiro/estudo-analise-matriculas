@@ -76,6 +76,16 @@ PDFs do ONR/registradores costumam ter o scan em cinza (`DeviceGray`) e as
 tarjas/marcas d'agua em XObjects RGB com alpha. O `strip_color_layers.py`
 remove so esses XObjects, sem tocar no texto — o que tambem melhora o OCR.
 
+## Relatório de revisão (HTML)
+
+Cada exportação gera `relatorio.html`: página renderizada com as **caixas de
+evidência** de cada campo (verde = exato, âmbar = fuzzy, azul = derivado),
+tabela lateral clicável e a lista de alertas. Autocontido (imagens embutidas).
+
+```bash
+python relatorio.py resultado/9918        # ou -o revisao.html
+```
+
 ## Grounding e validação (anti-alucinação)
 
 Todo valor extraído é ancorado no OCR (TSV do Tesseract):

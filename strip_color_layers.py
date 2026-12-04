@@ -23,17 +23,30 @@ from pikepdf import Name
 
 
 def color_image_names(page: pikepdf.Page) -> set[str]:
-    """Nomes de XObjects de imagem que NAO sao DeviceGray."""
-    names: set[str] = set()
+    """XObjects coloridos que sao OVERLAYS (nao o scan principal).
+
+    So remove quando a pagina tem uma base em tons de cinza; e o colorido
+    precisa ter SMask (transparencia) ou area bem menor que a base.
+    """
     resources = page.Resources or {}
-    for name, obj in (resources.get("/XObject") or {}).items():
-        if obj.get("/Subtype") != "/Image":
+    imgs = [
+        (str(name), obj)
+        for name, obj in (resources.get("/XObject") or {}).items()
+        if obj.get("/Subtype") == "/Image"
+    ]
+    cinza = [(n, o) for n, o in imgs if str(o.get("/ColorSpace")) in ("/DeviceGray", "/G")]
+    if not cinza:
+        return set()
+    area_base = max(int(o.get("/Width")) * int(o.get("/Height")) for _, o in cinza)
+
+    nomes: set[str] = set()
+    for name, obj in imgs:
+        if str(obj.get("/ColorSpace")) in ("/DeviceGray", "/G"):
             continue
-        cs = obj.get("/ColorSpace")
-        if cs in (Name("/DeviceGray"), Name("/G")):
-            continue
-        names.add(str(name))
-    return names
+        area = int(obj.get("/Width")) * int(obj.get("/Height"))
+        if obj.get("/SMask") or area < 0.3 * area_base:
+            nomes.add(name)
+    return nomes
 
 
 def strip_page(pdf: pikepdf.Pdf, page: pikepdf.Page, names: set[str]) -> int:

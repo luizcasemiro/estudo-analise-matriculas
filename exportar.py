@@ -90,6 +90,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Exporta PDF -> pasta com OCR, JSON, analise e medicoes.")
     ap.add_argument("pdf")
     ap.add_argument("-o", "--outdir", default=None)
+    ap.add_argument("--name", default=None, help="nome base dos arquivos (padrao: nome do PDF)")
     ap.add_argument("--model", default="google/gemma-4-26b-a4b-it")
     ap.add_argument("--fallback-model", default="",
                     help="desligado por padrao (ex.: google/gemini-2.5-flash-lite)")
@@ -105,6 +106,7 @@ def main() -> None:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--max-pages", type=int, default=0, help="limita paginas (teste)")
     ap.add_argument("--no-analysis", action="store_true")
+    ap.add_argument("--no-report", action="store_true", help="nao gera relatorio.html")
     ap.add_argument("--remerge", action="store_true",
                     help="reaproveita fragmentos/OCR e refaz so o merge + analise")
     args = ap.parse_args()
@@ -113,7 +115,7 @@ def main() -> None:
     src = Path(args.pdf).resolve()
     if not src.exists():
         sys.exit(f"nao encontrado: {src}")
-    stem = src.stem
+    stem = args.name or src.stem
     out = Path(args.outdir) if args.outdir else ROOT / "resultado" / stem
 
     dirs = {
@@ -275,6 +277,13 @@ def main() -> None:
                 analise = client.chat([{"type": "text", "text": prompt}], temperature=0.2,
                                       reasoning=True)
                 (dirs["analise"] / "analise.md").write_text(analise, encoding="utf-8")
+
+        with prof.stage("8. relatorio HTML"):
+            if not args.no_report:
+                from relatorio import build
+
+                rel = build(out, out / "relatorio.html", 1400)
+                print(f"      {rel.name} ({rel.stat().st_size / 1048576:.1f} MB)")
 
         resumo["tokens_totais"] = client.tokens
         resumo["custo_usd"] = round(client.cost + (fallback.cost if fallback else 0), 6)

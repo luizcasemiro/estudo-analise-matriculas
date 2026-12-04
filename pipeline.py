@@ -506,18 +506,30 @@ def _is_transfer(ato: dict) -> bool:
     return bool(ato.get("adquirentes"))
 
 
+MESES = {"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5,
+         "junho": 6, "julho": 7, "agosto": 8, "setembro": 9, "outubro": 10,
+         "novembro": 11, "dezembro": 12}
+
+
 def _ato_date_key(ato: dict) -> str:
-    """Data comparavel (AAAA-MM-DD), aceitando data ISO ou o literal dd.mm.aa."""
+    """Data comparavel (AAAA-MM-DD), aceitando ISO, dd.mm.aa ou "24 de agosto de 1.981"."""
     data = str(ato.get("data") or "")
     if re.match(r"^\d{4}-\d{2}-\d{2}", data):
         return data[:10]
-    m = re.match(r"(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})", str(ato.get("data_texto") or ""))
+    texto = str(ato.get("data_texto") or "")
+    m = re.match(r"(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})", texto)
     if m:
         dia, mes, ano = m.groups()
         ano = int(ano)
         if ano < 100:
             ano = 1900 + ano if ano > 40 else 2000 + ano
         return f"{ano:04d}-{int(mes):02d}-{int(dia):02d}"
+    m = re.search(r"(\d{1,2})\s+de\s+([a-zç]+)\s+de\s+([\d.]+)", texto, re.IGNORECASE)
+    if m:
+        dia, nome_mes, ano = m.groups()
+        mes = MESES.get(_norm(nome_mes).lower())
+        if mes:
+            return f"{int(ano.replace('.', '')):04d}-{mes:02d}-{int(dia):02d}"
     return "9999"
 
 

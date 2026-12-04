@@ -138,19 +138,24 @@ def _exato(valor: str, index: list[OcrLine]) -> OcrLine | None:
     curto = len(alvo) <= 3
     alvo_sq = re.sub(r"[^a-z0-9]", "", norm_alnum(valor))
     digitos = re.sub(r"\D", "", str(valor))
+    achados = []
     for linha in index:
+        ok = False
         if curto:
-            if re.search(rf"(?<![a-z0-9]){re.escape(alvo)}(?![a-z0-9])", linha.ntexto):
-                return linha
+            ok = bool(re.search(rf"(?<![a-z0-9]){re.escape(alvo)}(?![a-z0-9])", linha.ntexto))
         else:
-            if alvo in linha.ntexto:
-                return linha
-            if len(alvo_sq) >= 4 and alvo_sq in linha.squash:
-                return linha
-            if len(digitos) >= 4 and len(digitos) >= len(re.sub(r"\D", "", alvo)) - 2 \
-                    and digitos in re.sub(r"\D", "", linha.texto):
-                return linha
-    return None
+            ok = alvo in linha.ntexto
+            if not ok and len(alvo_sq) >= 4:
+                ok = alvo_sq in linha.squash
+            if not ok and len(digitos) >= 4 and digitos in re.sub(r"\D", "", linha.texto):
+                ok = True
+        if ok:
+            achados.append(linha)
+    if not achados:
+        return None
+    # prioriza a linha mais curta (menos contexto ao redor) e de maior confianca
+    achados.sort(key=lambda l: (len(l.texto), -l.conf))
+    return achados[0]
 
 
 def _fuzzy(valor: str, index: list[OcrLine]) -> tuple[OcrLine, float] | None:
@@ -166,11 +171,12 @@ def _fuzzy(valor: str, index: list[OcrLine]) -> tuple[OcrLine, float] | None:
             continue
         ok = 0
         for tok in tokens:
-            if tok in lt or any(difflib.SequenceMatcher(None, tok, w).ratio() >= 0.85 for w in lt):
+            if tok in lt or any(difflib.SequenceMatcher(None, tok, w).ratio() >= 0.80 for w in lt):
                 ok += 1
         cobertura = ok / len(tokens)
         score = cobertura + 0.0005 * linha.conf
-        if cobertura >= 0.7 and score > melhor_score:
+        # aceita 2/3 tokens (nome com 1 letra lida errada: KUTNEY x KUTNEJ)
+        if cobertura >= 0.65 and score > melhor_score:
             melhor, melhor_score = linha, score
     if melhor is None:
         return None
@@ -227,7 +233,10 @@ def _iter_scalars(obj, path=""):
 def _critico(path: str, key: str) -> bool:
     if path.startswith("_") or path.startswith("titularidade_atual"):
         return False
-    if path in SKIP_PATHS or key in SKIP_KEYS:
+    if path in SKIP_PATHS:
+        return False
+    segmentos = re.split(r"[.\[\]]", path)
+    if any(seg in SKIP_KEYS for seg in segmentos):
         return False
     return True
 

@@ -66,10 +66,10 @@ def _parse_data_texto(t: str) -> str | None:
 
 
 def _cadeia(doc: dict) -> list[dict]:
-    from pipeline import _is_transfer
+    from pipeline import _ato_date_key, _is_transfer
 
     atos = [a for a in (doc.get("atos") or []) if _is_transfer(a)]
-    atos.sort(key=lambda a: (a.get("data") or a.get("data_texto") or "", a.get("pagina") or 0))
+    atos.sort(key=lambda a: (_ato_date_key(a), a.get("pagina") or 0))
     return atos
 
 
@@ -95,16 +95,20 @@ def run_checks(doc: dict) -> list[dict]:
                                 "detalhe": f"{a['data']} vs literal {a['data_texto']}"})
 
     cadeia = _cadeia(doc)
-    for anterior, seguinte in zip(cadeia, cadeia[1:]):
-        nomes_a = set().union(*(_tokens(n) for n in anterior.get("adquirentes") or [])) if anterior.get("adquirentes") else set()
-        nomes_b = set().union(*(_tokens(n) for n in seguinte.get("transmitentes") or [])) if seguinte.get("transmitentes") else set()
-        if nomes_a and nomes_b and not (nomes_a & nomes_b):
+    conhecidos: set[str] = set()
+    for ato in cadeia:
+        transmitentes = set().union(*(_tokens(n) for n in ato.get("transmitentes") or [])) \
+            if ato.get("transmitentes") else set()
+        if conhecidos and transmitentes and not (transmitentes & conhecidos):
             alertas.append({
                 "campo": "atos",
                 "tipo": "cadeia_dominial_quebrada",
-                "detalhe": f"{anterior.get('tipo')} -> {seguinte.get('tipo')}: "
-                           f"{sorted(nomes_a)[:2]} != {sorted(nomes_b)[:2]}",
+                "detalhe": f"{ato.get('tipo')}: transmitentes {sorted(transmitentes)[:3]} "
+                           f"nao constam como adquirentes anteriores",
             })
+        adquirentes = set().union(*(_tokens(n) for n in ato.get("adquirentes") or [])) \
+            if ato.get("adquirentes") else set()
+        conhecidos |= adquirentes
 
     im = doc.get("imovel") or {}
     texto = im.get("area_texto") or ""
