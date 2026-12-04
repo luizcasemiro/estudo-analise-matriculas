@@ -86,6 +86,13 @@ tabela lateral clicável e a lista de alertas. Autocontido (imagens embutidas).
 python relatorio.py resultado/9918        # ou -o revisao.html
 ```
 
+### Recortes de dúvida
+
+Toda linha de evidência com `fuzzy`, `conf_ocr < 65` ou divergência gera um
+recorte ampliado em `crops/` (PNG 2×), com `crops/manifest.json`
+(campo, página, bbox, confianças, valor). O `relatorio.html` mostra esses
+recortes na seção "Recortes de dúvida" — o revisor vê exatamente o trecho.
+
 ## Grounding e validação (anti-alucinação)
 
 Todo valor extraído é ancorado no OCR (TSV do Tesseract):

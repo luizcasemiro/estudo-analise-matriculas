@@ -125,6 +125,7 @@ def main() -> None:
         "frag": out / "json" / "fragmentos",
         "analise": out / "analise",
         "medicoes": out / "medicoes",
+        "crops": out / "crops",
     }
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
@@ -264,10 +265,12 @@ def main() -> None:
 
         with prof.stage("6c. re-OCR localizado"):
             if tsvs:
-                reocr_confirm(doc, pngs)
+                reocr_confirm(doc, pngs, dirs["crops"])
                 confirmados = sum(1 for e in (doc.get("_evidencias") or {}).values()
                                   if e.get("reocr") == "confirmado")
                 print(f"      {confirmados} campo(s) confirmado(s) por crop")
+                if dirs["crops"].exists():
+                    print(f"      {len(list(dirs['crops'].glob('*.png')))} recorte(s) salvos em crops/")
 
         with prof.stage("6d. checagens de dominio"):
             doc.setdefault("_alertas", [])

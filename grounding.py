@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import difflib
+import json
 import os
 import re
 import subprocess
@@ -288,7 +289,8 @@ def _tess_env() -> dict:
     return env
 
 
-def _crop_ocr(png: Path, bbox, binary: str, env: dict) -> tuple[str, float]:
+def _crop_ocr(png: Path, bbox, binary: str, env: dict,
+              save_path: Path | None = None) -> tuple[str, float]:
     img = cv2.imread(str(png), cv2.IMREAD_GRAYSCALE)
     if img is None:
         return "", 0.0
@@ -301,6 +303,9 @@ def _crop_ocr(png: Path, bbox, binary: str, env: dict) -> tuple[str, float]:
     if crop.size == 0:
         return "", 0.0
     crop = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    if save_path is not None:
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(save_path), crop)
 
     with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
         p = Path(tmp) / "crop.png"
@@ -330,7 +335,12 @@ def _parse_tsv_text(tsv: str) -> list[OcrLine]:
         tmp.unlink(missing_ok=True)
 
 
-def reocr_confirm(doc: dict, pages: list[Path], max_campos: int = 40) -> None:
+def _slug(path: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", path).strip("_")[:80]
+
+
+def reocr_confirm(doc: dict, pages: list[Path], crops_dir: Path | None = None,
+                  max_campos: int = 40) -> None:
     from pipeline import find_tesseract
 
     binary, _, _ = find_tesseract()
@@ -340,8 +350,9 @@ def reocr_confirm(doc: dict, pages: list[Path], max_campos: int = 40) -> None:
     evid = doc.get("_evidencias") or {}
     alvos = [
         (path, ev) for path, ev in evid.items()
-        if ev.get("match") == "fuzzy" or ev.get("conf_ocr", 100) < 65
+        if ev.get("match") in ("fuzzy", "fuzzy_confirmado") or ev.get("conf_ocr", 100) < 65
     ][:max_campos]
+    manifesto = []
 
     for path, ev in alvos:
         pagina = ev.get("pagina")
@@ -354,7 +365,10 @@ def reocr_confirm(doc: dict, pages: list[Path], max_campos: int = 40) -> None:
         valor = _valor_no_doc(doc, path)
         if valor is None:
             continue
-        txt, conf = _crop_ocr(pages[pagina - 1], ev["bbox"], binary, env)
+        destino = None
+        if crops_dir is not None:
+            destino = crops_dir / f"p{pagina:02d}_{_slug(path)}.png"
+        txt, conf = _crop_ocr(pages[pagina - 1], ev["bbox"], binary, env, destino)
         if not txt:
             continue
         obtido = norm_alnum(txt).split()
@@ -385,6 +399,26 @@ def reocr_confirm(doc: dict, pages: list[Path], max_campos: int = 40) -> None:
             })
         else:
             ev["reocr"] = "inconclusivo"
+
+        if destino is not None:
+            ev["crop"] = str(destino)
+            manifesto.append({
+                "campo": path, "pagina": pagina, "bbox": ev["bbox"],
+                "match": ev["match"], "conf_ocr": ev.get("conf_ocr"),
+                "conf_reocr": conf, "reocr": ev["reocr"],
+                "arquivo": str(destino.name), "valor": str(valor)[:120],
+            })
+
+    save_manifest(crops_dir, manifesto)
+
+
+def save_manifest(crops_dir: Path, manifesto: list[dict]) -> None:
+    if crops_dir is None:
+        return
+    crops_dir.mkdir(parents=True, exist_ok=True)
+    (crops_dir / "manifest.json").write_text(
+        json.dumps(manifesto, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
 
 def _valor_no_doc(doc: dict, path: str):

@@ -76,6 +76,7 @@ def build(outdir: Path, outfile: Path, width: int) -> Path:
             "pagina": ev.get("pagina"),
             "conf": ev.get("conf_ocr"),
             "reocr": ev.get("reocr"),
+            "crop": ev.get("crop"),
             "bbox": ev.get("bbox"),
             "linha": ev.get("linha"),
         })
@@ -114,6 +115,22 @@ def build(outdir: Path, outfile: Path, width: int) -> Path:
             f'<img src="data:image/jpeg;base64,{b64}" alt="página {n}">'
             f'{"".join(caixas)}</div></section>'
         )
+
+    crops_html = ""
+    for it in itens:
+        if not it.get("crop"):
+            continue
+        cp = Path(it["crop"])
+        if not cp.exists():
+            continue
+        b64c, _ = _img_b64(cp, 420)
+        crops_html += (
+            f'<div class="crop"><img src="data:image/jpeg;base64,{b64c}" alt="">'
+            f'<small>{html.escape(it["path"])} · {html.escape(str(it["reocr"] or it["match"]))}'
+            f' · p{it["pagina"]}</small></div>'
+        )
+    if not crops_html:
+        crops_html = '<small style="color:#94a3b8">nenhum recorte</small>'
 
     linhas = []
     for i, it in enumerate(itens):
@@ -183,6 +200,11 @@ td.num {{ text-align:right; color:var(--muted); white-space:nowrap; }}
 .legend {{ display:flex; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:11px; margin-top:8px; }}
 .legend i {{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; }}
 .alertas {{ margin-top:18px; }}
+.crops {{ margin-top:18px; padding:0 14px 16px; }}
+.crops .grid {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }}
+.crop {{ background:#0b1220; border:1px solid var(--line); border-radius:8px; padding:6px; }}
+.crop img {{ width:100%; display:block; background:#fff; border-radius:4px; }}
+.crop small {{ display:block; color:var(--muted); font-size:10px; margin-top:4px; overflow-wrap:anywhere; }}
 .alertas h2 {{ font-size:13px; text-transform:uppercase; color:#fca5a5; }}
 @media print {{ aside {{ display:none; }} .layout {{ grid-template-columns:1fr; }} header {{ position:static; }} }}
 </style></head><body>
@@ -200,6 +222,8 @@ td.num {{ text-align:right; color:var(--muted); white-space:nowrap; }}
   <div class="alertas"><h2 style="color:#fca5a5">Alertas</h2>
   <table><thead><tr><th>campo</th><th>tipo</th><th>detalhe</th></tr></thead>
   <tbody>{alertas_html}</tbody></table></div>
+  <div class="crops"><h2 style="color:#fbbf24">Recortes de dúvida</h2>
+  <div class="grid">{crops_html}</div></div>
   <div class="legend">
     <span><i style="background:{COR['exato']}"></i>exato</span>
     <span><i style="background:{COR['fuzzy']}"></i>fuzzy</span>
