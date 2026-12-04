@@ -111,6 +111,11 @@ O JSON final ganha:
 Schema validation continua, mas **não** substitui o grounding: um CPF inventado
 passa no schema. `--no-analysis` pula só a análise final.
 
+## Referências
+
+Levantamento de técnicas de OCR híbrido e anti-alucinação:
+[`docs/referencias.md`](docs/referencias.md).
+
 ## Interface web
 
 ```bash
