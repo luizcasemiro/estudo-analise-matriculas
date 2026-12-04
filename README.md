@@ -76,6 +76,24 @@ PDFs do ONR/registradores costumam ter o scan em cinza (`DeviceGray`) e as
 tarjas/marcas d'agua em XObjects RGB com alpha. O `strip_color_layers.py`
 remove so esses XObjects, sem tocar no texto — o que tambem melhora o OCR.
 
+## Grounding e validação (anti-alucinação)
+
+Todo valor extraído é ancorado no OCR (TSV do Tesseract):
+
+- `exato` / `fuzzy` — tolera acentos, pontuação e quebra de linha (janelas de 2–3 linhas)
+- campo crítico **sem âncora vira `null`** e entra em `_alertas`
+- `re-OCR localizado`: crop da linha (±25%), 2× e `psm 7` para confirmar fuzzy
+- checagens de domínio: CPF/CNPJ (mod-11), datas, cadeia dominial, área/alqueires, numeração
+
+O JSON final ganha:
+
+- `_evidencias`: caminho do campo → `match`, `pagina`, `bbox`, `conf_ocr`, `reocr`
+- `_alertas`: `nao_ancorado`, `cpf_invalido`, `cadeia_dominial_quebrada`,
+  `numeracao_repetida`, `area_divergente`, `reocr_divergente`...
+
+Schema validation continua, mas **não** substitui o grounding: um CPF inventado
+passa no schema. `--no-analysis` pula só a análise final.
+
 ## Medições
 
 Cada exportação grava `medicoes/`:

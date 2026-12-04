@@ -99,6 +99,36 @@ def preprocess_pdf(pdf: Path, outdir: Path, dpi: int, force: bool, rotate: str =
 # --------------------------------------------------------------------------- #
 # 2. OCR
 # --------------------------------------------------------------------------- #
+def tsv_to_text(tsv: str) -> str:
+    """Reconstroi o texto preservando linhas/paragrafos a partir do TSV do Tesseract."""
+    rows = []
+    for raw in tsv.splitlines()[1:]:
+        p = raw.split("\t")
+        if len(p) < 12 or not p[11].strip():
+            continue
+        try:
+            conf = float(p[10])
+        except ValueError:
+            continue
+        rows.append((int(p[1]), int(p[2]), int(p[3]), int(p[4]), int(p[5]), conf, p[11]))
+    if not rows:
+        return ""
+    rows.sort()
+    out, last = [], None
+    for page, block, par, line, word, conf, text in rows:
+        key = (page, block, par, line)
+        if last is not None:
+            if (page, block, par) != (last[0], last[1], last[2]):
+                out.append("\n\n")
+            elif line != last[3]:
+                out.append("\n")
+            else:
+                out.append(" ")
+        out.append(text)
+        last = key
+    return "".join(out).strip()
+
+
 def ocr_page(
     png: Path, outdir: Path, lang: str, force: bool,
     engine: str = "tesseract", threads: int = 1,
@@ -127,15 +157,16 @@ def ocr_page(
         env["TESSDATA_PREFIX"] = tessdata
     if libdir:
         env["LD_LIBRARY_PATH"] = libdir + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    # limita o paralelismo interno do Tesseract/OpenMP
     env["OMP_THREAD_LIMIT"] = str(max(1, threads))
 
     base = outdir / png.stem
     subprocess.run(
-        [binary, str(png), str(base), "-l", lang, "--psm", "3"],
+        [binary, str(png), str(base), "-l", lang, "--psm", "3", "tsv"],
         env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-    text = Path(str(base) + ".txt").read_text(encoding="utf-8") if Path(str(base) + ".txt").exists() else ""
+    tsv_path = Path(str(base) + ".tsv")
+    text = tsv_to_text(tsv_path.read_text(encoding="utf-8")) if tsv_path.exists() else ""
+    txt.write_text(text, encoding="utf-8")
     return text
 
 
@@ -461,6 +492,65 @@ def _derive_area(doc: dict) -> None:
             pass
 
 
+_GARANTIA = ("hipotec", "cedula", "cédula", "penhor", "garantia", "usufruto",
+             "indisponibilidade", "arresto", "sequestro", "cancelamento", "baixa")
+
+
+def _is_transfer(ato: dict) -> bool:
+    """Registro (R) que transfere dominio: tem adquirentes e nao e garantia/onus."""
+    tipo = (ato.get("tipo") or "").upper()
+    if not re.match(r"^(R|REG)", tipo):
+        return False
+    if any(k in _norm(ato.get("descricao") or "").lower() for k in _GARANTIA):
+        return False
+    return bool(ato.get("adquirentes"))
+
+
+def _ato_date_key(ato: dict) -> str:
+    """Data comparavel (AAAA-MM-DD), aceitando data ISO ou o literal dd.mm.aa."""
+    data = str(ato.get("data") or "")
+    if re.match(r"^\d{4}-\d{2}-\d{2}", data):
+        return data[:10]
+    m = re.match(r"(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})", str(ato.get("data_texto") or ""))
+    if m:
+        dia, mes, ano = m.groups()
+        ano = int(ano)
+        if ano < 100:
+            ano = 1900 + ano if ano > 40 else 2000 + ano
+        return f"{ano:04d}-{int(mes):02d}-{int(dia):02d}"
+    return "9999"
+
+
+def _derive_current_owners(doc: dict) -> None:
+    """Titular atual = adquirentes do ultimo ato de transmissao."""
+    atos = doc.get("atos") or []
+    transfers = [a for a in atos if _is_transfer(a)]
+    if not transfers:
+        doc["titularidade_atual"] = {
+            "proprietarios": [], "baseado_em": {}, "metodo": "sem ato de transmissao identificado",
+        }
+        return
+    transfers.sort(key=lambda a: (_ato_date_key(a), a.get("pagina") or 0))
+    last = transfers[-1]
+    atuais, vistos = [], set()
+    por_nome = {_norm(p.get("nome", "")): p for p in doc.get("proprietarios") or []}
+    for nome in last.get("adquirentes") or []:
+        chave = _norm(nome)
+        if not chave or chave in vistos:
+            continue
+        vistos.add(chave)
+        atuais.append(por_nome.get(chave) or {"nome": nome})
+    doc["titularidade_atual"] = {
+        "proprietarios": atuais,
+        "baseado_em": {
+            "tipo": last.get("tipo"),
+            "data": last.get("data") or last.get("data_texto"),
+            "pagina": last.get("pagina"),
+        },
+        "metodo": "adquirentes do ultimo registro de transmissao (exclui garantias/onus)",
+    }
+
+
 def merge_pages(fragments: list[dict]) -> dict:
     doc: dict = {}
     for frag in fragments:
@@ -487,6 +577,7 @@ def merge_pages(fragments: list[dict]) -> dict:
     )
 
     _derive_area(doc)
+    _derive_current_owners(doc)
 
     seen, obs = set(), []
     for item in doc.get("observacoes") or []:

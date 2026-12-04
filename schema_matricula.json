@@ -333,6 +333,46 @@
       "items": {
         "type": "string"
       }
+    },
+    "titularidade_atual": {
+      "type": "object",
+      "properties": {
+        "proprietarios": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "baseado_em": {
+          "type": "object",
+          "properties": {
+            "tipo": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "data": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pagina": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        },
+        "metodo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     }
   },
   "required": [

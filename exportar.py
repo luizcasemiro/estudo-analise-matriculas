@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -34,6 +35,8 @@ from pipeline import (
     DEFAULT_SCHEMA, OpenRouter, load_env, merge_pages, ocr_page,
     preprocess_pdf, validate, vision_extract,
 )
+from checks import run_checks
+from grounding import apply_grounding, build_index, reocr_confirm
 from prof import Profiler
 from strip_color_layers import color_image_names, strip_page
 
@@ -54,6 +57,11 @@ Escreva uma analise em Markdown, em portugues, com estas secoes:
 Regras:
 - Use os numeros, nomes e datas exatamente como estao no JSON.
 - Nao invente; se algo nao estiver no JSON, diga que nao consta.
+- Considere "_alertas" (campos nao ancorados no OCR, CPF invalido, cadeia quebrada,
+  divergencia de area): trate como pendencias e nao invente dados para preenche-las.
+- "titularidade_atual" (quando existir) e o titular ATUAL, derivado do ultimo ato de
+  transmissao. "proprietarios" e a lista historica de todos os titulares citados:
+  nao trate todos como proprietarios atuais.
 - Seja objetivo e curto; use listas e tabelas quando ajudar.
 - Nao repita o JSON inteiro.
 
@@ -96,6 +104,9 @@ def main() -> None:
     ap.add_argument("--retries", type=int, default=4)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--max-pages", type=int, default=0, help="limita paginas (teste)")
+    ap.add_argument("--no-analysis", action="store_true")
+    ap.add_argument("--remerge", action="store_true",
+                    help="reaproveita fragmentos/OCR e refaz so o merge + analise")
     args = ap.parse_args()
 
     load_env()
@@ -122,76 +133,91 @@ def main() -> None:
     exit_code = 0
 
     try:
-        with prof.stage("1. copia do original"):
-            shutil.copy2(src, out / f"{stem}.pdf")
+        if args.remerge:
+            frag_files = sorted(dirs["frag"].glob("pag-*.json"))
+            if not frag_files:
+                raise RuntimeError("sem fragmentos para remerge")
+            fragments = [json.loads(f.read_text(encoding="utf-8")) for f in frag_files]
+            texts = [
+                (dirs["texto"] / f"ocr-pag-{i}.txt").read_text(encoding="utf-8")
+                for i in range(1, len(frag_files) + 1)
+            ]
+            pages = fragments
+            client = OpenRouter(args.model, os.getenv("OPENROUTER_API_KEY", ""),
+                                False, retries=args.retries, timeout=args.timeout)
+            fallback = None
+            schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
+            failures = []
+            print(f"[remerge] {len(fragments)} fragmento(s)")
 
-        with prof.stage("2. remocao de camadas coloridas"):
-            limpo = out / f"{stem}-limpo.pdf"
-            removed = clean_layers(src, limpo)
-            if removed:
-                print(f"      {removed} camada(s) removida(s)")
-            else:
-                shutil.copy2(src, limpo)
-                print("      nenhuma camada colorida; usando o original")
-            resumo["camadas_removidas"] = removed
+        if not args.remerge:
+            with prof.stage("1. copia do original"):
+                shutil.copy2(src, out / f"{stem}.pdf")
 
-        with prof.stage("3. pre-processamento (pdftoppm + OpenCV)"):
-            pages = preprocess_pdf(limpo, dirs["paginas"], args.dpi, args.force, args.rotate)
-            if args.max_pages:
-                pages = pages[: args.max_pages]
-            print(f"      {len(pages)} pagina(s)")
-            resumo["paginas"] = len(pages)
+            with prof.stage("2. remocao de camadas coloridas"):
+                limpo = out / f"{stem}-limpo.pdf"
+                removed = clean_layers(src, limpo)
+                if removed:
+                    print(f"      {removed} camada(s) removida(s)")
+                else:
+                    shutil.copy2(src, limpo)
+                    print("      nenhuma camada colorida; usando o original")
+                resumo["camadas_removidas"] = removed
 
-        texts = []
-        for i, png in enumerate(pages, 1):
-            with prof.stage(f"4. OCR pagina {i}"):
-                text = ocr_page(
-                    png, dirs["texto"], args.lang, args.force,
-                    args.ocr_engine, args.ocr_threads,
-                )
-                (dirs["texto"] / f"ocr-pag-{i}.txt").write_text(text, encoding="utf-8")
-                texts.append(text)
-                print(f"      pag {i}: {len(text)} chars")
+            with prof.stage("3. pre-processamento (pdftoppm + OpenCV)"):
+                pages = preprocess_pdf(limpo, dirs["paginas"], args.dpi, args.force, args.rotate)
+                if args.max_pages:
+                    pages = pages[: args.max_pages]
+                print(f"      {len(pages)} pagina(s)")
+                resumo["paginas"] = len(pages)
 
-        with prof.stage("4b. consolidacao do texto"):
-            for dup in dirs["texto"].glob("page-*-clean.txt"):
-                dup.unlink()
-            (dirs["texto"] / f"{stem}.txt").write_text(
-                "\n\n".join(f"===== PAGINA {i} =====\n{t}" for i, t in enumerate(texts, 1)),
-                encoding="utf-8",
-            )
-
-        client = OpenRouter(args.model, os.getenv("OPENROUTER_API_KEY", ""),
-                            False, retries=args.retries, timeout=args.timeout)
-        fallback = None
-        if args.fallback_model:
-            fallback = OpenRouter(args.fallback_model, os.getenv("OPENROUTER_API_KEY", ""),
-                                  False, retries=args.retries, timeout=args.timeout)
-
-        schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
-        fragments, failures = [], []
-        for i, png in enumerate(pages, 1):
-            with prof.stage(f"5. visao LLM pagina {i}"):
-                print(f"      pag {i}/{len(pages)}...", end="", flush=True)
-                t0 = time.time()
-                try:
-                    frag = vision_extract(
-                        png, texts[i - 1], schema, i, len(pages),
-                        client, args.image_width, args.force, dirs["frag"] / f"pag-{i}.json",
-                        fallback,
+            texts = []
+            for i, png in enumerate(pages, 1):
+                with prof.stage(f"4. OCR pagina {i}"):
+                    text = ocr_page(
+                        png, dirs["texto"], args.lang, args.force,
+                        args.ocr_engine, args.ocr_threads,
                     )
-                except Exception as exc:
-                    print(f" falhou ({time.time() - t0:.0f}s): {exc}")
-                    failures.append(i)
-                    continue
-                fragments.append(frag)
-                print(f" ok ({time.time() - t0:.0f}s)")
+                    (dirs["texto"] / f"ocr-pag-{i}.txt").write_text(text, encoding="utf-8")
+                    texts.append(text)
+                    print(f"      pag {i}: {len(text)} chars")
+
+            with prof.stage("4b. consolidacao do texto"):
+                for dup in dirs["texto"].glob("page-*-clean.txt"):
+                    dup.unlink()
+                (dirs["texto"] / f"{stem}.txt").write_text(
+                    "\n\n".join(f"===== PAGINA {i} =====\n{t}" for i, t in enumerate(texts, 1)),
+                    encoding="utf-8",
+                )
+
+            client = OpenRouter(args.model, os.getenv("OPENROUTER_API_KEY", ""),
+                                False, retries=args.retries, timeout=args.timeout)
+            fallback = None
+            if args.fallback_model:
+                fallback = OpenRouter(args.fallback_model, os.getenv("OPENROUTER_API_KEY", ""),
+                                      False, retries=args.retries, timeout=args.timeout)
+
+            schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
+            fragments, failures = [], []
+            for i, png in enumerate(pages, 1):
+                with prof.stage(f"5. visao LLM pagina {i}"):
+                    print(f"      pag {i}/{len(pages)}...", end="", flush=True)
+                    t0 = time.time()
+                    try:
+                        frag = vision_extract(
+                            png, texts[i - 1], schema, i, len(pages),
+                            client, args.image_width, args.force, dirs["frag"] / f"pag-{i}.json",
+                            fallback,
+                        )
+                    except Exception as exc:
+                        print(f" falhou ({time.time() - t0:.0f}s): {exc}")
+                        failures.append(i)
+                        continue
+                    fragments.append(frag)
+                    print(f" ok ({time.time() - t0:.0f}s)")
 
         if not fragments:
             raise RuntimeError("nenhuma pagina extraida")
-
-        prof.stages.append({})  # placeholder removido abaixo
-        prof.stages.pop()
 
         with prof.stage("6. merge + validacao"):
             doc = merge_pages(fragments)
@@ -205,21 +231,50 @@ def main() -> None:
                 "tokens_extracao": client.tokens,
                 "custo_extracao_usd": round(client.cost, 6),
             }
-            (dirs["json"] / f"{stem}.json").write_text(
-                json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
             for e in errors:
                 print("  schema:", e)
             resumo["erros_schema"] = errors
 
-        with prof.stage("7. analise LLM"):
-            prompt = ANALISE_PROMPT.format(
-                json=json.dumps(doc, ensure_ascii=False),
-                ocr="\n\n".join(texts)[:20000],
+        pngs = sorted(dirs["paginas"].glob("page-*-clean.png"),
+                      key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
+        with prof.stage("6b. grounding (OCR)"):
+            tsvs = sorted(dirs["texto"].glob("page-*.tsv"),
+                          key=lambda p: int(re.search(r"(\d+)", p.stem).group(1)))
+            if tsvs:
+                index = build_index(tsvs)
+                apply_grounding(doc, index)
+                print(f"      {len(index)} linhas OCR | "
+                      f"{len(doc.get('_evidencias') or {})} campos ancorados | "
+                      f"{len(doc.get('_alertas') or [])} alertas")
+            else:
+                doc["_alertas"] = [{"campo": "_ocr", "tipo": "sem_tsv",
+                                    "detalhe": "grounding ignorado (sem TSV)"}]
+                print("      aviso: TSV ausente; grounding ignorado")
+
+        with prof.stage("6c. re-OCR localizado"):
+            if tsvs:
+                reocr_confirm(doc, pngs)
+                confirmados = sum(1 for e in (doc.get("_evidencias") or {}).values()
+                                  if e.get("reocr") == "confirmado")
+                print(f"      {confirmados} campo(s) confirmado(s) por crop")
+
+        with prof.stage("6d. checagens de dominio"):
+            doc.setdefault("_alertas", [])
+            doc["_alertas"].extend(run_checks(doc))
+            (dirs["json"] / f"{stem}.json").write_text(
+                json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8"
             )
-            analise = client.chat([{"type": "text", "text": prompt}], temperature=0.2,
-                                  reasoning=True)
-            (dirs["analise"] / "analise.md").write_text(analise, encoding="utf-8")
+            print(f"      {len(doc['_alertas'])} alerta(s) no total")
+
+        if not args.no_analysis:
+            with prof.stage("7. analise LLM"):
+                prompt = ANALISE_PROMPT.format(
+                    json=json.dumps(doc, ensure_ascii=False),
+                    ocr="\n\n".join(texts)[:20000],
+                )
+                analise = client.chat([{"type": "text", "text": prompt}], temperature=0.2,
+                                      reasoning=True)
+                (dirs["analise"] / "analise.md").write_text(analise, encoding="utf-8")
 
         resumo["tokens_totais"] = client.tokens
         resumo["custo_usd"] = round(client.cost + (fallback.cost if fallback else 0), 6)
