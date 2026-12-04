@@ -224,15 +224,24 @@ def main() -> None:
         with prof.stage("6. merge + validacao"):
             doc = merge_pages(fragments)
             errors = validate(doc, schema)
+            anterior = {}
+            json_antigo = dirs["json"] / f"{stem}.json"
+            if args.remerge and json_antigo.exists():
+                try:
+                    anterior = json.loads(json_antigo.read_text(encoding="utf-8")).get("_meta", {})
+                except ValueError:
+                    anterior = {}
             doc["_meta"] = {
                 "arquivo": src.name,
                 "gerado_em": datetime.now().isoformat(timespec="seconds"),
                 "modelo": args.model,
                 "paginas": len(pages),
                 "paginas_com_falha": failures,
-                "tokens_extracao": client.tokens,
-                "custo_extracao_usd": round(client.cost, 6),
+                "tokens_extracao": anterior.get("tokens_extracao", client.tokens),
+                "custo_extracao_usd": anterior.get("custo_extracao_usd", round(client.cost, 6)),
             }
+            if args.remerge:
+                doc["_meta"]["remerge"] = True
             for e in errors:
                 print("  schema:", e)
             resumo["erros_schema"] = errors

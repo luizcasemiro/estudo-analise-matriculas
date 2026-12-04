@@ -147,6 +147,8 @@ def build(outdir: Path, outfile: Path, width: int) -> Path:
     )
 
     titulo = meta.get("arquivo", outdir.name)
+    custo = float(meta.get("custo_extracao_usd", 0) or 0)
+    custo_txt = f"custo US$ {custo:.4f}" if custo > 0 else "custo —"
     doc_html = f"""<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Revisão — {html.escape(titulo)}</title>
@@ -187,7 +189,7 @@ td.num {{ text-align:right; color:var(--muted); white-space:nowrap; }}
 <header>
   <h1>{html.escape(titulo)}</h1>
   <div class="meta">modelo {html.escape(str(meta.get("modelo","—")))} · {meta.get("paginas","?")} páginas ·
-  custo US$ {float(meta.get("custo_extracao_usd", 0)):.4f} · {html.escape(str(meta.get("gerado_em","")))}</div>
+  {custo_txt} · {html.escape(str(meta.get("gerado_em","")))}</div>
   <div class="cards">{cards_html}</div>
 </header>
 <div class="layout">
