@@ -99,11 +99,23 @@ def preprocess_pdf(pdf: Path, outdir: Path, dpi: int, force: bool, rotate: str =
 # --------------------------------------------------------------------------- #
 # 2. OCR
 # --------------------------------------------------------------------------- #
-def ocr_page(png: Path, outdir: Path, lang: str, force: bool) -> str:
+def ocr_page(
+    png: Path, outdir: Path, lang: str, force: bool,
+    engine: str = "tesseract", threads: int = 1,
+) -> str:
     outdir.mkdir(parents=True, exist_ok=True)
     txt = outdir / (png.stem + ".txt")
     if txt.exists() and not force:
         return txt.read_text(encoding="utf-8")
+
+    if engine == "rapidocr":
+        os.environ["OMP_NUM_THREADS"] = str(threads)
+        from rapidocr_onnxruntime import RapidOCR
+
+        result, _ = RapidOCR()(str(png))
+        text = "\n".join(item[1] for item in (result or []))
+        txt.write_text(text, encoding="utf-8")
+        return text
 
     binary, tessdata, libdir = find_tesseract()
     if not binary:
@@ -115,6 +127,8 @@ def ocr_page(png: Path, outdir: Path, lang: str, force: bool) -> str:
         env["TESSDATA_PREFIX"] = tessdata
     if libdir:
         env["LD_LIBRARY_PATH"] = libdir + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    # limita o paralelismo interno do Tesseract/OpenMP
+    env["OMP_THREAD_LIMIT"] = str(max(1, threads))
 
     base = outdir / png.stem
     subprocess.run(
@@ -510,6 +524,9 @@ def main() -> None:
                     help="orientacao das paginas (auto = OSD do Tesseract)")
     ap.add_argument("--image-width", type=int, default=1500)
     ap.add_argument("--lang", default="por")
+    ap.add_argument("--ocr-engine", default="tesseract", choices=["tesseract", "rapidocr"])
+    ap.add_argument("--ocr-threads", type=int, default=1,
+                    help="threads do OCR (1 = um nucleo; Tesseract usa OMP_THREAD_LIMIT)")
     ap.add_argument("--no-ocr", action="store_true")
     ap.add_argument("--no-vision", action="store_true")
     ap.add_argument("--fallback-model", default="google/gemini-2.5-flash-lite",
@@ -543,7 +560,9 @@ def main() -> None:
     print("[2/4] OCR")
     texts = []
     for i, png in enumerate(pages, 1):
-        text = "" if args.no_ocr else ocr_page(png, ocr_dir, args.lang, args.force)
+        text = "" if args.no_ocr else ocr_page(
+            png, ocr_dir, args.lang, args.force, args.ocr_engine, args.ocr_threads
+        )
         texts.append(text)
         print(f"      pag {i}: {len(text)} chars")
 

@@ -90,6 +90,8 @@ def main() -> None:
     ap.add_argument("--image-width", type=int, default=1500)
     ap.add_argument("--rotate", default="auto", choices=["auto", "0", "90", "180", "270"])
     ap.add_argument("--lang", default="por")
+    ap.add_argument("--ocr-engine", default="tesseract", choices=["tesseract", "rapidocr"])
+    ap.add_argument("--ocr-threads", type=int, default=1)
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--retries", type=int, default=4)
     ap.add_argument("--force", action="store_true")
@@ -143,7 +145,10 @@ def main() -> None:
         texts = []
         for i, png in enumerate(pages, 1):
             with prof.stage(f"4. OCR pagina {i}"):
-                text = ocr_page(png, dirs["texto"], args.lang, args.force)
+                text = ocr_page(
+                    png, dirs["texto"], args.lang, args.force,
+                    args.ocr_engine, args.ocr_threads,
+                )
                 (dirs["texto"] / f"ocr-pag-{i}.txt").write_text(text, encoding="utf-8")
                 texts.append(text)
                 print(f"      pag {i}: {len(text)} chars")

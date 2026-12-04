@@ -88,6 +88,28 @@ Execução é **100% CPU**: OpenCV sem CUDA e com OpenCL desligado
 (`cv2.ocl.setUseOpenCL(False)`), sem torch/onnxruntime; o LLM roda no
 OpenRouter (servidor remoto).
 
+## OCR: Tesseract (padrão) ou RapidOCR
+
+```bash
+--ocr-engine tesseract   # padrão
+--ocr-engine rapidocr    # experimental (precisa de requirements-ocr-rapid.txt)
+--ocr-threads 1          # padrão: 1 núcleo (OMP_THREAD_LIMIT)
+```
+
+Medido na página 1 (300 dpi):
+
+| Engine | Tempo | CPU (user+sys) | RAM | Português |
+|---|---|---|---|---|
+| Tesseract 4 threads | 2,6 s | 5,1 s | 70 MB | bom |
+| Tesseract 1 thread | 2,9 s | 2,8 s | 70 MB | bom |
+| RapidOCR 4 threads | 11–13 s | 38 s | 560 MB | sem acentos |
+| RapidOCR 1 thread | 12,7 s | 38 s | 559 MB | sem acentos |
+
+O Tesseract com 1 thread perde ~10% de tempo e economiza ~45% de CPU.
+RapidOCR usa o modelo chinês/inglês por padrão (sem acentos) e o
+onnxruntime não respeita `OMP_NUM_THREADS`; para português seria preciso
+um modelo latino. Por isso o padrão continua Tesseract.
+
 ## Custo
 
 No teste com 3 páginas: ~12k tokens e **US$ 0,003 por página**
