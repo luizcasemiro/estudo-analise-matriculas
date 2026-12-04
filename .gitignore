@@ -21,3 +21,6 @@ pdf/
 
 # PDFs de entrada (documentos pessoais)
 *.pdf
+
+# Jobs da interface web
+web/jobs/

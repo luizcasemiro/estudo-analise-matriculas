@@ -492,18 +492,25 @@ def _derive_area(doc: dict) -> None:
             pass
 
 
-_GARANTIA = ("hipotec", "cedula", "cédula", "penhor", "garantia", "usufruto",
-             "indisponibilidade", "arresto", "sequestro", "cancelamento", "baixa")
+_GARANTIA = ("hipotec", "cedula", "cédula", "penhor", "garantia",
+             "indisponibilidade", "arresto", "sequestro")
+
+
+_TRANSFERENCIA = ("venda", "compra", "transmiss", "doacao", "doação", "permuta",
+                  "arremat", "adjudic", "partilha", "aquisic", "usucapiao")
 
 
 def _is_transfer(ato: dict) -> bool:
-    """Registro (R) que transfere dominio: tem adquirentes e nao e garantia/onus."""
-    tipo = (ato.get("tipo") or "").upper()
-    if not re.match(r"^(R|REG)", tipo):
+    """Ato que transfere dominio: tem adquirentes e nao e garantia/onus."""
+    if not ato.get("adquirentes"):
         return False
-    if any(k in _norm(ato.get("descricao") or "").lower() for k in _GARANTIA):
+    tipo = (ato.get("tipo") or "")
+    desc = _norm(ato.get("descricao") or "").lower()
+    if any(k in desc for k in _GARANTIA):
         return False
-    return bool(ato.get("adquirentes"))
+    if re.match(r"^(R|REG)", _norm(tipo)):
+        return True
+    return any(k in _norm(tipo + " " + desc).lower() for k in _TRANSFERENCIA)
 
 
 MESES = {"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5,

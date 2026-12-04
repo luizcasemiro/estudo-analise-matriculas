@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extrator de Matrículas</title>
+<style>
+:root{
+  --bg:#0b1220; --panel:#111827; --panel2:#0f1a2e; --line:#1f2937;
+  --txt:#e5e7eb; --muted:#94a3b8; --accent:#38bdf8; --green:#16a34a;
+  --amber:#d97706; --red:#ef4444; --teal:#0d9488; --blue:#2563eb;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#15213b 0,var(--bg) 60%);
+  color:var(--txt);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+header{display:flex;align-items:center;justify-content:space-between;
+  padding:18px 28px;border-bottom:1px solid var(--line);background:rgba(15,23,42,.75);
+  backdrop-filter:blur(8px);position:sticky;top:0;z-index:10}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#0ea5e9,#6366f1);
+  display:grid;place-items:center;font-weight:800;color:#04121f}
+.brand h1{font-size:16px;margin:0}
+.brand small{color:var(--muted);font-size:11px;display:block}
+.pill{font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+main{max-width:1180px;margin:0 auto;padding:28px 22px 80px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+.upload{border:2px dashed #2b3a52;border-radius:16px;padding:34px;text-align:center;
+  transition:.18s;cursor:pointer;background:rgba(17,24,39,.4)}
+.upload.drag{border-color:var(--accent);background:rgba(56,189,248,.07)}
+.upload h2{margin:6px 0 4px;font-size:18px}
+.upload p{margin:0;color:var(--muted);font-size:13px}
+.upload .ico{font-size:34px}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;
+  padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer}
+.btn-primary{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#06121f}
+.btn-ghost{background:#1b2537;color:var(--txt);border:1px solid #2a3a52}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.hidden{display:none!important}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+.bar{height:10px;background:#162033;border-radius:999px;overflow:hidden;border:1px solid #1d2a40}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0ea5e9,#22d3ee);
+  transition:width .5s ease}
+.progress-top{display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px}
+.stage{font-weight:600}
+.muted{color:var(--muted)}
+.log{background:#070d18;border:1px solid #162033;border-radius:10px;padding:12px;
+  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#9fb3c8;
+  max-height:210px;overflow:auto;white-space:pre-wrap;margin-top:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}
+.stat b{display:block;font-size:24px}
+.stat small{color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:10.5px}
+.tabs{display:flex;gap:6px;margin:22px 0 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tab{background:none;border:0;color:var(--muted);padding:10px 14px;font-size:13.5px;
+  cursor:pointer;border-bottom:2px solid transparent}
+.tab.active{color:var(--txt);border-bottom-color:var(--accent)}
+.tabpanel{padding:18px 2px}
+pre.json{background:#070d18;border:1px solid #162033;border-radius:12px;padding:16px;
+  overflow:auto;max-height:520px;font:12px/1.55 ui-monospace,Menlo,monospace;color:#c7d7ea}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid #1b2536;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;color:#04120a}
+.badge.exato{background:var(--green)} .badge.fuzzy,.badge.fuzzy_confirmado{background:var(--amber)}
+.badge.derivado{background:var(--blue)} .badge.nao_verificavel{background:#6b7280}
+.crops{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.crop{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:zoom-in}
+.crop img{width:100%;display:block;background:#fff;border-radius:6px}
+.crop small{display:block;color:var(--muted);font-size:10.5px;margin-top:6px;overflow-wrap:anywhere}
+.files a{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;
+  border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--panel2)}
+.md h1{font-size:20px;margin:.4em 0} .md h2{font-size:16px;margin:1em 0 .3em}
+.md h3{font-size:14px;margin:1em 0 .3em} .md table{margin:.6em 0}
+.md code{background:#070d18;padding:1px 5px;border-radius:4px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:grid;place-items:center;z-index:50;padding:24px}
+.modal img{max-width:96vw;max-height:92vh;background:#fff;border-radius:8px}
+.hist{margin-top:26px}
+.hist-item{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);
+  border-radius:10px;margin-bottom:8px;background:var(--panel2);cursor:pointer}
+.dot{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}
+.dot.done{background:var(--green)} .dot.running{background:var(--accent);animation:pulse 1.2s infinite}
+.dot.error{background:var(--red)} .dot.queued{background:var(--amber)}
+@keyframes pulse{50%{opacity:.35}}
+@media(max-width:640px){main{padding:18px 14px 60px}.card{padding:16px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">M</div>
+    <div><h1>Extrator de Matrículas</h1><small>OCR + visão LLM · PDF → JSON auditável</small></div>
+  </div>
+  <span class="pill" id="pill">online</span>
+</header>
+
+<main>
+  <section class="card" id="upload-card">
+    <div class="upload" id="drop">
+      <div class="ico">📄</div>
+      <h2>Arraste o PDF aqui</h2>
+      <p>ou clique para escolher · até 80 MB</p>
+      <input type="file" id="file" accept="application/pdf,.pdf" class="hidden">
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn btn-primary" id="btn" disabled>Processar</button>
+      <span class="muted" id="fname">nenhum arquivo</span>
+      <div class="spacer"></div>
+      <small class="muted">O processamento leva ~2 min e consome ~US$ 0,005 por documento.</small>
+    </div>
+  </section>
+
+  <section class="card hidden" id="job-card" style="margin-top:20px">
+    <div class="progress-top">
+      <span class="stage" id="stage">iniciando…</span>
+      <span class="muted" id="pct">0%</span>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row" style="margin-top:10px">
+      <span class="muted" id="elapsed"></span>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost" id="toggle-log">ver log</button>
+    </div>
+    <div class="log hidden" id="log"></div>
+  </section>
+
+  <section class="hidden" id="result" style="margin-top:20px">
+    <div class="cards" id="stats"></div>
+    <div class="card">
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-tab="resumo">Resumo</button>
+        <button class="tab" data-tab="json">JSON</button>
+        <button class="tab" data-tab="analise">Análise</button>
+        <button class="tab" data-tab="crops">Recortes</button>
+        <button class="tab" data-tab="arquivos">Arquivos</button>
+      </div>
+      <div class="tabpanel" id="tab-resumo"></div>
+      <div class="tabpanel hidden" id="tab-json"><pre class="json" id="json-box">carregando…</pre></div>
+      <div class="tabpanel hidden" id="tab-analise"><div class="md" id="md-box">carregando…</div></div>
+      <div class="tabpanel hidden" id="tab-crops"><div class="crops" id="crops-box"></div></div>
+      <div class="tabpanel hidden" id="tab-arquivos"><div class="files" id="files-box"></div></div>
+    </div>
+  </section>
+
+  <section class="hist hidden" id="hist">
+    <h3 style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Processamentos</h3>
+    <div id="hist-box"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let file = null, jobId = null, timer = null, started = 0, logOpen = false, summary = null;
+
+const fmtBytes = (n) => n > 1048576 ? (n/1048576).toFixed(1)+' MB' : Math.round(n/1024)+' KB';
+const fmtTime = (s) => s < 60 ? Math.round(s)+'s' : Math.floor(s/60)+'m '+Math.round(s%60)+'s';
+
+$('drop').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+['dragenter','dragover'].forEach(ev => $('drop').addEventListener(ev, e => {e.preventDefault(); $('drop').classList.add('drag')}));
+['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => {e.preventDefault(); $('drop').classList.remove('drag')}));
+$('drop').addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+
+function setFile(f){
+  if(!f) return;
+  if(!f.name.toLowerCase().endsWith('.pdf')) { alert('Envie um PDF.'); return; }
+  file = f; $('fname').textContent = f.name + ' · ' + fmtBytes(f.size);
+  $('btn').disabled = false;
+}
+
+$('btn').addEventListener('click', () => {
+  if(!file) return;
+  $('btn').disabled = true; $('btn').textContent = 'Enviando…';
+  const fd = new FormData(); fd.append('file', file);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/jobs');
+  xhr.upload.onprogress = e => { if(e.lengthComputable) $('btn').textContent = 'Enviando ' + Math.round(e.loaded/e.total*100) + '%'; };
+  xhr.onload = () => {
+    if(xhr.status !== 200){ alert('Falha no upload: ' + xhr.responseText); $('btn').disabled=false; $('btn').textContent='Processar'; return; }
+    jobId = JSON.parse(xhr.responseText).id;
+    started = Date.now();
+    $('upload-card').classList.add('hidden');
+    $('job-card').classList.remove('hidden');
+    $('result').classList.add('hidden');
+    poll();
+  };
+  xhr.onerror = () => { alert('Erro de rede no upload'); $('btn').disabled=false; $('btn').textContent='Processar'; };
+  xhr.send(fd);
+});
+
+function poll(){
+  clearTimeout(timer);
+  fetch('/api/jobs/' + jobId).then(r => r.json()).then(j => {
+    $('stage').textContent = j.stage || j.status;
+    $('pct').textContent = j.progress + '%';
+    $('bar').style.width = j.progress + '%';
+    if(j.started) $('elapsed').textContent = fmtTime((Date.now()/1000) - j.started);
+    if(logOpen) { $('log').textContent = (j.log||[]).join('\n'); $('log').scrollTop = 1e9; }
+    if(j.status === 'done'){
+      summary = j.summary; render(j);
+      $('job-card').classList.add('hidden');
+      $('result').classList.remove('hidden');
+      loadHistory();
+    } else if(j.status === 'error'){
+      $('stage').textContent = 'erro: ' + (j.error||'');
+      $('bar').style.background = '#ef4444';
+      if(logOpen){ $('log').textContent = (j.log||[]).join('\n'); }
+      loadHistory();
+    } else {
+      timer = setTimeout(poll, 1200);
+    }
+  }).catch(() => { timer = setTimeout(poll, 2500); });
+}
+
+$('toggle-log').addEventListener('click', () => {
+  logOpen = !logOpen;
+  $('log').classList.toggle('hidden', !logOpen);
+  $('toggle-log').textContent = logOpen ? 'ocultar log' : 'ver log';
+});
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  ['resumo','json','analise','crops','arquivos'].forEach(k =>
+    $('tab-'+k).classList.toggle('hidden', k !== t.dataset.tab));
+}));
+
+function render(j){
+  const m = summary.meta || {}, c = summary.counts || {};
+  const fichas = [
+    ['páginas', m.paginas ?? '—'],
+    ['campos', summary.fields ?? 0],
+    ['alertas', (summary.alerts||[]).length],
+    ['custo', m.custo_extracao_usd ? 'US$ ' + Number(m.custo_extracao_usd).toFixed(4) : '—'],
+  ];
+  $('stats').innerHTML = fichas.map(([k,v]) =>
+    `<div class="stat"><b>${v}</b><small>${k}</small></div>`).join('');
+
+  const titular = (summary.titular||[]).join(', ') || 'não identificado';
+  const alerts = summary.alerts || [];
+  $('tab-resumo').innerHTML = `
+    <p class="muted" style="margin-top:0">${m.arquivo||''} · modelo ${m.modelo||'—'} · ${m.paginas||'?'} páginas</p>
+    <p><b>Titular atual:</b> ${titular}</p>
+    <div class="row" style="margin:10px 0">
+      ${Object.entries(c).map(([k,v]) => `<span class="badge ${k}">${k}: ${v}</span>`).join(' ')}
+    </div>
+    <h4 style="margin:18px 0 8px">Alertas</h4>
+    ${alerts.length ? `<table><thead><tr><th>campo</th><th>tipo</th><th>detalhe</th></tr></thead><tbody>
+      ${alerts.map(a => `<tr><td>${esc(a.campo)}</td><td>${esc(a.tipo)}</td><td>${esc(a.detalhe)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="muted">nenhum alerta</p>'}
+  `;
+
+  const jsonFile = summary.files.find(f => f.path.startsWith('json/'));
+  if(jsonFile) fetch(jsonFile.url).then(r => r.text()).then(t => {
+    try { $('json-box').textContent = JSON.stringify(JSON.parse(t), null, 2); }
+    catch(e){ $('json-box').textContent = t; }
+  });
+
+  const md = summary.files.find(f => f.name === 'analise.md');
+  if(md) fetch(md.url).then(r => r.text()).then(t => {
+    $('md-box').innerHTML = (window.marked ? marked.parse(t) : '<pre>'+esc(t)+'</pre>');
+  });
+
+  $('crops-box').innerHTML = (summary.crops||[]).length
+    ? summary.crops.map(cp => `<div class="crop" onclick="zoom('${cp.url}')">
+        <img src="${cp.url}" loading="lazy">
+        <small>${esc(cp.campo)} · ${esc(cp.reocr || cp.match)} · p${cp.pagina}</small></div>`).join('')
+    : '<p class="muted">nenhum recorte de dúvida</p>';
+
+  $('files-box').innerHTML = (summary.files||[]).map(f =>
+    `<a href="${f.url}" target="_blank"><span>${esc(f.name)}</span><span class="muted">${fmtBytes(f.size)}</span></a>`).join('');
+}
+
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function zoom(url){
+  const m = document.createElement('div');
+  m.className = 'modal'; m.onclick = () => m.remove();
+  m.innerHTML = `<img src="${url}">`;
+  document.body.appendChild(m);
+}
+
+function loadHistory(){
+  fetch('/api/jobs').then(r => r.json()).then(list => {
+    if(!list.length) return;
+    $('hist').classList.remove('hidden');
+    $('hist-box').innerHTML = list.map(j => `
+      <div class="hist-item" onclick="openJob('${j.id}')">
+        <span class="dot ${j.status}"></span>
+        <span>${esc(j.name)}</span>
+        <span class="muted">${j.status} · ${j.progress}%</span>
+        <span class="spacer" style="flex:1"></span>
+        <span class="muted">${new Date(j.created*1000).toLocaleString('pt-BR')}</span>
+      </div>`).join('');
+  });
+}
+
+function openJob(id){
+  jobId = id;
+  $('upload-card').classList.add('hidden');
+  $('job-card').classList.remove('hidden');
+  $('result').classList.add('hidden');
+  poll();
+}
+loadHistory();
+const qjob = new URLSearchParams(location.search).get('job');
+if(qjob) openJob(qjob);
+const snap = new URLSearchParams(location.search).get('snap');
+if(snap){
+  const x = new XMLHttpRequest(); x.open('GET','/api/jobs/'+snap,false); x.send();
+  const j = JSON.parse(x.responseText);
+  if(j.summary){ summary=j.summary; render(j);
+    document.getElementById('upload-card').classList.add('hidden');
+    document.getElementById('job-card').classList.add('hidden');
+    document.getElementById('result').classList.remove('hidden');
+  }
+}
+</script>
+</body>
+</html>

@@ -111,6 +111,25 @@ O JSON final ganha:
 Schema validation continua, mas **não** substitui o grounding: um CPF inventado
 passa no schema. `--no-analysis` pula só a análise final.
 
+## Interface web
+
+```bash
+./web/run.sh                 # http://127.0.0.1:8000
+```
+
+- upload de PDF, progresso por etapa e log ao vivo
+- abas: resumo, JSON, análise, recortes de dúvida e arquivos
+- jobs persistidos em `web/jobs/` (histórico)
+- autenticação HTTP Basic (`WEB_USER` / `WEB_PASS` no `.env`)
+
+Exposição via Cloudflare Tunnel:
+
+```bash
+.tools/cloudflared tunnel login                    # uma vez (navegador)
+./web/setup_tunnel.sh pdf-extrator pdf.luizcasemiro.com.br
+.tools/cloudflared tunnel run pdf-extrator
+```
+
 ## Medições
 
 Cada exportação grava `medicoes/`:
