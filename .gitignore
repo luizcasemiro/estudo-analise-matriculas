@@ -24,3 +24,7 @@ pdf/
 
 # Jobs da interface web
 web/jobs/
+
+# Runtime
+logs/
+web/*.pid
