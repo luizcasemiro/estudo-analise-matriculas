@@ -1,7 +1,7 @@
 # Referências — OCR híbrido e anti-alucinação
 
 Levantamento feito em dezembro/2026 para fundamentar o pipeline deste
-repositório (Tesseract + visão LLM + validação determinística. As fontes
+repositório (Tesseract + visão LLM + validação determinística). As fontes
 misturam artigos revisados por pares, benchmarks e blogs de engenharia;
 a coluna **tipo** deixa isso explícito.
 
