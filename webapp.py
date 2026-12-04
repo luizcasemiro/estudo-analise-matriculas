@@ -314,7 +314,7 @@ def get_file(jid: str, path: str):
     job = manager.jobs.get(jid)
     if not job:
         raise HTTPException(404, "job não encontrado")
-    base = job.out.resolve()
+    base = job.dir.resolve()
     target = (base / path).resolve()
     if base not in target.parents and target != base:
         raise HTTPException(403, "caminho inválido")
